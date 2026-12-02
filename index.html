@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบติดตามคุณภาพน้ำ Real-time | กปภ.สาขาสุรินทร์</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            400: '#38bdf8',
+                            500: '#0284c7',
+                            600: '#0369a1',
+                            900: '#0c4a6e',
+                        },
+                        scada: {
+                            bg: '#0B132B',
+                            card: '#1C2541',
+                            border: '#2A365C',
+                            accent: '#48CAE4',
+                            good: '#10B981',
+                            warn: '#F59E0B',
+                            danger: '#EF4444'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Prompt', 'Sarabun', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        scada: ['Chakra Petch', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+        }
+        .font-num {
+            font-family: 'JetBrains Mono', 'Chakra Petch', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.3);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.6);
+        }
+        .pulse-dot {
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            animation: pulse-green 2s infinite;
+        }
+        @keyframes pulse-green {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .scada-grid-bg {
+            background-size: 30px 30px;
+            background-image: 
+                radial-gradient(circle, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-300 scada-grid-bg flex flex-col justify-between">
+
+    <!-- Top Navigation & Control Header -->
+    <header class="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 lg:px-6 py-3 transition-colors">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand & Title -->
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-cyan-500/20">
+                    <i class="fa-solid font-bold fa-faucet-drip text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-base sm:text-lg lg:text-xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+                            ระบบติดตามคุณภาพน้ำ Real-Time
+                        </h1>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border border-cyan-500/30">
+                            กปภ.สาขาสุรินทร์
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">SCADA & IoT Water Treatment Telemetry Dashboard</p>
+                </div>
+            </div>
+
+            <!-- Header Controls -->
+            <div class="flex items-center flex-wrap gap-2 lg:gap-4">
+                <!-- Live / Demo Indicator -->
+                <div id="liveStatusBadge" class="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 px-3 py-1 rounded-full text-xs font-mono">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot"></span>
+                    <span id="liveStatusText">LIVE: SYNC OK</span>
+                </div>
+
+                <!-- Global 3D Frame Height Slider -->
+                <div class="hidden sm:flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700/60 px-3 py-1 rounded-lg text-xs">
+                    <i class="fa-solid fa-up-down-left-right text-slate-500 dark:text-slate-400"></i>
+                    <span class="text-slate-600 dark:text-slate-300">ความสูงรูป 3D:</span>
+                    <input type="range" id="globalHeightSlider" min="160" max="340" value="210" class="w-24 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                    <span id="globalHeightVal" class="font-mono text-cyan-600 dark:text-cyan-400 min-w-[40px]">210px</span>
+                </div>
+
+                <!-- Dark / Light Mode Toggle -->
+                <button id="themeToggleBtn" onclick="toggleTheme()" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-slate-700 transition" title="สลับโหมด Dark/Light">
+                    <i id="themeIcon" class="fa-solid fa-moon"></i>
+                </button>
+
+                <!-- API Settings Button -->
+                <button onclick="openApiModal()" class="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-md shadow-cyan-600/20 transition">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>ตั้งค่า API / โค้ด</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl mx-auto px-4 lg:px-6 py-6 flex-1 w-full space-y-6">
+
+        <!-- Toast Notification Banner (Replaces alert) -->
+        <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white border border-cyan-500/40 px-4 py-3 rounded-xl shadow-2xl text-xs flex items-center gap-2.5">
+            <i class="fa-solid fa-circle-info text-cyan-400 text-base"></i>
+            <span id="toastMessage"></span>
+        </div>
+
+        <!-- Top Overview Summary KPI Bar -->
+        <section class="grid grid-cols-2 md:grid-cols-4 gap-3 lg:gap-4">
+            <div class="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
+                <div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">สถานีออนไลน์ทั้งหมด</div>
+                    <div class="text-2xl font-bold font-num text-cyan-600 dark:text-cyan-400 mt-1" id="kpiTotal">6/6</div>
+                    <div class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">สถานีผลิตน้ำในเครือข่าย</div>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-600 dark:text-cyan-400 text-lg">
+                    <i class="fa-solid fa-building-water"></i>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
+                <div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">สถานะปกติ (ผ่านเกณฑ์)</div>
+                    <div class="text-2xl font-bold font-num text-emerald-600 dark:text-emerald-400 mt-1" id="kpiNormal">6</div>
+                    <div class="text-[11px] text-emerald-600/80 dark:text-emerald-500/80 mt-0.5">คุณภาพน้ำอยู่ในเกณฑ์มาตรฐาน</div>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 text-lg">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
+                <div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">เฝ้าระวัง</div>
+                    <div class="text-2xl font-bold font-num text-amber-500 dark:text-amber-400 mt-1" id="kpiWarning">0</div>
+                    <div class="text-[11px] text-amber-600/80 dark:text-amber-500/80 mt-0.5">เข้าใกล้ขอบเขตเกณฑ์มาตรฐาน</div>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 dark:text-amber-400 text-lg">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
+                <div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">เกินเกณฑ์มาตรฐาน</div>
+                    <div class="text-2xl font-bold font-num text-rose-500 dark:text-rose-400 mt-1" id="kpiDanger">0</div>
+                    <div class="text-[11px] text-rose-600/80 dark:text-rose-500/80 mt-0.5">ต้องดำเนินการแก้ไขทันที</div>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 dark:text-rose-400 text-lg">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main 6-Station Cards Grid (3 Columns on Desktop, 2 Tablet, 1 Mobile) -->
+        <section id="stationsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Dynamic station cards will be rendered here by JavaScript -->
+        </section>
+
+        <!-- Bottom LINE Simulator Panel (Collapsible) -->
+        <section class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 lg:p-5 shadow-xl transition">
+            <div class="flex items-center justify-between cursor-pointer" onclick="toggleSimulatorPanel()">
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                        <i class="fa-brands fa-line text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            LINE Message Simulator & Text Parser
+                        </h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">ทดลองพิมพ์/วางข้อความรูปแบบ LINE Group เพื่อทดสอบการดึงค่าเข้า Dashboard</p>
+                    </div>
+                </div>
+                <button id="simToggleIconBtn" class="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white p-2">
+                    <i id="simToggleIcon" class="fa-solid fa-chevron-up transition-transform duration-300"></i>
+                </button>
+            </div>
+
+            <div id="simBody" class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800/80 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Text Area Input -->
+                    <div class="md:col-span-2 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-medium text-slate-700 dark:text-slate-300">ข้อความตัวอย่างจากกลุ่ม LINE (รองรับทุกรูปแบบหน้างานจริง):</label>
+                            <span class="text-[11px] text-cyan-600 dark:text-cyan-400 font-mono">Auto-cleans \u200B Zero-Width space</span>
+                        </div>
+                        <textarea id="simTextarea" rows="6" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700/70 rounded-xl p-3 text-xs font-mono text-emerald-700 dark:text-emerald-300 focus:ring-2 focus:ring-cyan-500 focus:outline-none transition" placeholder="พิมพ์หรือวางข้อความที่นี่..."></textarea>
+                    </div>
+
+                    <!-- Simulator Preset & Action Buttons -->
+                    <div class="space-y-3 flex flex-col justify-between">
+                        <div>
+                            <label class="text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">เลือกตัวอย่างข้อความประจำสถานี:</label>
+                            <select id="presetSelect" onchange="loadPresetText()" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                                <option value="surin">แม่ข่ายสุรินทร์ (ม.ห้วยเสนง) — ปกติ</option>
+                                <option value="ampil">อ่างอำปึล — ปกติ</option>
+                                <option value="chomphra">จอมพระ — ปกติ</option>
+                                <option value="lamduan">ลำดวน — ปกติ</option>
+                                <option value="lamchi">ลำชี — ปกติ</option>
+                                <option value="thepthani">เทพธานี — ปกติ</option>
+                                <option value="test_alert">⚠️ ทดสอบค่าเกินเกณฑ์ (ลำชี — สีแดง)</option>
+                            </select>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+                                - ระบบจะล้างอักขระล่องหน (Zero-width space) และแกะค่าความขุ่น 3 จุด (ก่อน/หลัง/จ่าย) พร้อม pH, Cl₂, Mn, Color, Coliform อัตโนมัติ
+                            </p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <button onclick="simulateLineMessage()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span>ส่งข้อความเข้า Dashboard ทันที</span>
+                            </button>
+                            <button onclick="resetAllDemoData()" class="w-full bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition">
+                                <i class="fa-solid fa-rotate-left"></i>
+                                <span>รีเซ็ตค่าเริ่มต้นทั้งหมด (รวมรูป 3D)</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Simulation Output Feedback -->
+                <div id="simFeedback" class="hidden p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs font-mono">
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-4 px-6 text-center text-xs text-slate-500">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div>© 2026 การประปาส่วนภูมิภาคสาขาสุรินทร์ (PWA Surin Branch) — SCADA Real-time System</div>
+            <div class="font-mono text-slate-400">LINE Bot Engine v2.4 • Integrated Apps Script Webhook</div>
+        </div>
+    </footer>
+
+    <!-- Modal 1: Image Zoom Viewport Modal -->
+    <div id="imageModal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+            <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-cubes text-cyan-400"></i>
+                    <h3 id="modalStationTitle" class="font-bold text-white text-base">โมเดล 3D สถานี</h3>
+                </div>
+                <button onclick="closeImageModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="p-4 bg-slate-950 flex-1 flex items-center justify-center overflow-auto min-h-[300px]">
+                <img id="modalStationImg" src="" alt="Station 3D View" class="max-h-[65vh] object-contain rounded-lg">
+            </div>
+            <div class="p-4 border-t border-slate-800 bg-slate-900/90 text-xs flex flex-wrap items-center justify-between gap-3" id="modalStationStats">
+                <!-- Data populated dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: API Settings & Google Apps Script Setup Modal -->
+    <div id="apiModal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+            <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-plug text-cyan-400"></i>
+                    <h3 class="font-bold text-white text-base">ตั้งค่าการเชื่อมต่อ Google Sheets & Google Apps Script API</h3>
+                </div>
+                <button onclick="closeApiModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <div class="p-5 space-y-4 overflow-y-auto text-xs">
+                <div>
+                    <label class="block font-medium text-slate-200 mb-1">Google Apps Script Web App URL (doGet):</label>
+                    <input type="text" id="apiUrlInput" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 font-mono text-cyan-300 focus:ring-2 focus:ring-cyan-500 focus:outline-none" placeholder="https://script.google.com/macros/s/.../exec">
+                    <p class="text-[11px] text-slate-400 mt-1">วาง URL ที่ได้จากการ Deploy Web App (Who has access: Anyone) เพื่อให้ Dashboard ดึงข้อมูล Real-time</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-4 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="autoRefreshCheck" checked class="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 bg-slate-900 border-slate-700">
+                        <span class="text-slate-200">เปิดระบบ Auto-Refresh ข้อมูลอัตโนมัติ</span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">ทุกๆ</span>
+                        <select id="refreshIntervalSelect" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                            <option value="5">5 วินาที</option>
+                            <option value="10" selected>10 วินาที</option>
+                            <option value="30">30 วินาที</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-semibold text-slate-200">ตัวอย่างโค้ด Google Apps Script (doGet & doPost):</span>
+                        <button id="copyGasBtn" onclick="copyGasCode()" class="text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-mono">
+                            <i class="fa-regular fa-copy"></i> <span id="copyGasLabel">คัดลอกโค้ด</span>
+                        </button>
+                    </div>
+                    <pre id="gasCodeSnippet" class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-48 leading-relaxed">
+// ================= Google Apps Script snippet for GAS =================
+function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('WaterQuality_Log');
+  if (!sheet) return ContentService.createTextOutput(JSON.stringify([])).setMimeType(ContentService.MimeType.JSON);
+
+  const rows = sheet.getDataRange().getValues();
+  const latestByStation = {};
+
+  for (let i = 1; i &lt; rows.length; i++) {
+    const r = rows[i];
+    const station = r[3];
+    if (!station) continue;
+
+    latestByStation[station] = {
+      timestamp: r[0],
+      reportDate: r[1],
+      reportTime: r[2],
+      station: station,
+      turbRaw: r[4] !== '' ? Number(r[4]) : null,
+      turbFiltered: r[5] !== '' ? Number(r[5]) : null,
+      turbTreated: r[6] !== '' ? Number(r[6]) : null,
+      ph: r[7] !== '' ? Number(r[7]) : null,
+      chlorine: r[8] !== '' ? Number(r[8]) : null,
+      color: r[9] !== '' ? Number(r[9]) : null,
+      manganese: r[10] !== '' ? Number(r[10]) : null,
+      iron: r[11] !== '' ? Number(r[11]) : null,
+      coliform: r[12] || ''
+    };
+  }
+
+  return ContentService
+    .createTextOutput(JSON.stringify(Object.values(latestByStation)))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-slate-800 flex justify-end gap-2 bg-slate-900">
+                <button onclick="closeApiModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg">ยกเลิก</button>
+                <button onclick="saveApiSettings()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-5 py-2 rounded-lg font-medium shadow-md shadow-cyan-600/20">บันทึกการตั้งค่า</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Logic Script -->
+    <script>
+        const INITIAL_STATIONS_DATA = [
+            {
+                id: 'surin',
+                name: 'แม่ข่ายสุรินทร์ (ม.ห้วยเสนง)',
+                aliasMatches: ['ม.ห้วยเสนง', 'ห้วยเสนง', 'แม่ข่าย', 'สุรินทร์'],
+                imagePath: 'images/แม่ข่าย 3D.png',
+                reportDate: '23/11/2569',
+                reportTime: '22:00 น.',
+                turbRaw: 0.88,
+                turbFiltered: 0.62,
+                turbTreated: 0.98,
+                ph: 7.09,
+                chlorine: 1.73,
+                color: 5,
+                manganese: 0.010,
+                iron: 0.04,
+                coliform: 'ไม่ตรวจ',
+                rawText: 'ณภาพน้ำ วันที่ 23/11/2569\nเวลา 22:00 น. ม.ห้วยเสนง\nน้ำก่อนกรอง ความขุ่น 0.88 NTU.\nน้ำหลังกรองความขุ่น 0.62 NTU.\nน้ำจ่าย ความขุ่น 0.98 NTU.\nPH 7.09 คลอรีน 1.73\nสีปรากฏ 5 แมงกานีส 0.010\nโคลิฟอร์ม ไม่ตรวจ'
+            },
+            {
+                id: 'ampil',
+                name: 'อ่างอำปึล',
+                aliasMatches: ['อ่างอำปึล', 'อำปึล'],
+                imagePath: 'images/อำปึล 3D.png',
+                reportDate: '23/11/2569',
+                reportTime: '22:00 น.',
+                turbRaw: 3.40,
+                turbFiltered: 0.75,
+                turbTreated: 1.15,
+                ph: 7.20,
+                chlorine: 1.50,
+                color: 6,
+                manganese: 0.025,
+                iron: 0.06,
+                coliform: 'ไม่พบ',
+                rawText: 'คุณภาพน้ำ วันที่ 23/11/2569 เวลา 22:00 น. อ่างอำปึล น้ำก่อนกรอง 3.40 NTU หลังกรอง 0.75 NTU น้ำจ่าย 1.15 NTU pH 7.20 คลอรีน 1.50 สี 6 Mn 0.025'
+            },
+            {
+                id: 'chomphra',
+                name: 'จอมพระ',
+                aliasMatches: ['จอมพระ'],
+                imagePath: 'images/จอมพระ 3D.png',
+                reportDate: '23/11/2569',
+                reportTime: '22:00 น.',
+                turbRaw: 2.90,
+                turbFiltered: 0.80,
+                turbTreated: 1.40,
+                ph: 7.35,
+                chlorine: 1.35,
+                color: 5,
+                manganese: 0.030,
+                iron: 0.08,
+                coliform: 'ไม่พบ',
+                rawText: 'คุณภาพน้ำ วันที่ 23/11/2569 เวลา 22:00 น. จอมพระ ขุ่นจ่าย 1.40 pH 7.35 คลอรีน 1.35'
+            },
+            {
+                id: 'lamduan',
+                name: 'ลำดวน',
+                aliasMatches: ['ลำดวน'],
+                imagePath: 'images/ลำดวน 3D.png',
+                reportDate: '23/11/2569',
+                reportTime: '22:00 น.',
+                turbRaw: 4.10,
+                turbFiltered: 0.90,
+                turbTreated: 1.25,
+                ph: 7.15,
+                chlorine: 1.40,
+                color: 7,
+                manganese: 0.018,
+                iron: 0.05,
+                coliform: 'ไม่พบ',
+                rawText: 'คุณภาพน้ำ วันที่ 23/11/2569 เวลา 22:00 น. ลำดวน ขุ่นจ่าย 1.25 pH 7.15 Cl2 1.40'
+            },
+            {
+                id: 'lamchi',
+                name: 'ลำชี',
+                aliasMatches: ['ลำชี'],
+                imagePath: 'images/ลำชี 3D.png',
+                reportDate: '23/11/2569',
+                reportTime: '22:00 น.',
+                turbRaw: 5.20,
+                turbFiltered: 1.05,
+                turbTreated: 1.60,
+                ph: 7.40,
+                chlorine: 1.20,
+                color: 8,
+                manganese: 0.040,
+                iron: 0.10,
+                coliform: 'ไม่พบ',
+                rawText: 'คุณภาพน้ำ วันที่ 23/11/2569 เวลา 22:00 น. ลำชี ขุ่นจ่าย 1.60 pH 7.40 คลอรีน 1.20'
+            },
+            {
+                id: 'thepthani',
+                name: 'เทพธานี',
+                aliasMatches: ['เทพธานี'],
+                imagePath: 'images/เทพธานี 3D.png',
+                reportDate: '23/11/2569',
+                reportTime: '22:00 น.',
+                turbRaw: 2.10,
+                turbFiltered: 0.55,
+                turbTreated: 0.85,
+                ph: 7.25,
+                chlorine: 1.65,
+                color: 4,
+                manganese: 0.012,
+                iron: 0.03,
+                coliform: 'ไม่พบ',
+                rawText: 'คุณภาพน้ำ วันที่ 23/11/2569 เวลา 22:00 น. เทพธานี ขุ่นจ่าย 0.85 pH 7.25 คลอรีน 1.65'
+            }
+        ];
+
+        const CUSTOM_IMAGES_KEY = 'pwa_station_custom_3d_images';
+        let stationsData = JSON.parse(JSON.stringify(INITIAL_STATIONS_DATA));
+        let customStationImages = {};
+        let stationImageSettings = {};
+        let currentGlobalHeight = 210;
+        let apiUrl = localStorage.getItem('pwa_gas_api_url') || '';
+        let isAutoRefresh = true;
+        let refreshTimer = null;
+        let toastTimeout = null;
+
+        function showToast(msg) {
+            const banner = document.getElementById('toastBanner');
+            const msgEl = document.getElementById('toastMessage');
+            msgEl.innerText = msg;
+            banner.classList.remove('hidden');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 4000);
+        }
+
+        function generateSvg3DFallback(stationName) {
+            const safeTitle = String(stationName || '').replace(/[<>&"]/g, '');
+            const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 300" width="100%" height="100%">
+                <defs>
+                    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#0f172a"/>
+                        <stop offset="100%" stop-color="#1e293b"/>
+                    </linearGradient>
+                    <linearGradient id="tank" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#0284c7"/>
+                        <stop offset="50%" stop-color="#38bdf8"/>
+                        <stop offset="100%" stop-color="#0369a1"/>
+                    </linearGradient>
+                    <linearGradient id="water" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.8"/>
+                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.9"/>
+                    </linearGradient>
+                </defs>
+                <rect width="100%" height="100%" fill="url(#bg)"/>
+                <g transform="translate(40, 20)">
+                    <path d="M 50 180 L 210 100 L 370 180 L 210 260 Z" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="4,4"/>
+                    <path d="M 120 120 L 190 85 L 190 145 L 120 180 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+                    <path d="M 190 85 L 260 120 L 260 180 L 190 145 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+                    <ellipse cx="190" cy="85" rx="70" ry="35" fill="url(#tank)" stroke="#7dd3fc" stroke-width="1.5"/>
+                    <ellipse cx="190" cy="95" rx="55" ry="25" fill="url(#water)"/>
+                    <path d="M 280 160 L 340 130 L 340 180 L 280 210 Z" fill="#334155" stroke="#475569"/>
+                    <path d="M 340 130 L 400 160 L 400 210 L 340 180 Z" fill="#1e293b" stroke="#475569"/>
+                    <path d="M 280 160 L 340 130 L 400 160 L 340 190 Z" fill="#475569"/>
+                    <path d="M 190 145 Q 230 180 280 175" fill="none" stroke="#0284c7" stroke-width="4"/>
+                    <path d="M 100 190 Q 140 160 190 145" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6,3"/>
+                    <text x="210" y="245" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="14" font-weight="600">3D Plant Model: ${safeTitle}</text>
+                    <text x="210" y="265" text-anchor="middle" fill="#64748b" font-family="sans-serif" font-size="11">วางรูปในโฟลเดอร์ images/ หรือกดปุ่มอัปโหลดบนการ์ด</text>
+                </g>
+            </svg>`;
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
+        }
+
+        function getActiveImageSrc(station) {
+            return customStationImages[station.id] || station.imagePath;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSavedImageSettings();
+            loadCustomImages();
+            renderAllStationCards();
+            loadPresetText();
+
+            const slider = document.getElementById('globalHeightSlider');
+            slider.addEventListener('input', (e) => {
+                currentGlobalHeight = parseInt(e.target.value, 10);
+                document.getElementById('globalHeightVal').innerText = `${currentGlobalHeight}px`;
+                applyGlobalViewportHeight();
+            });
+
+            if (apiUrl) {
+                document.getElementById('apiUrlInput').value = apiUrl;
+                fetchLatestFromGas();
+            }
+            startAutoRefreshTimer();
+        });
+
+        function loadSavedImageSettings() {
+            try {
+                const saved = localStorage.getItem('pwa_station_img_settings');
+                if (saved) stationImageSettings = JSON.parse(saved);
+            } catch (e) {
+                console.error('Could not load image settings', e);
+            }
+        }
+
+        function saveImageSettings() {
+            try {
+                localStorage.setItem('pwa_station_img_settings', JSON.stringify(stationImageSettings));
+            } catch (e) {}
+        }
+
+        function loadCustomImages() {
+            try {
+                const saved = localStorage.getItem(CUSTOM_IMAGES_KEY);
+                if (saved) customStationImages = JSON.parse(saved);
+            } catch (e) {
+                console.error('Could not load custom 3D images', e);
+            }
+        }
+
+        function saveCustomImages() {
+            try {
+                localStorage.setItem(CUSTOM_IMAGES_KEY, JSON.stringify(customStationImages));
+            } catch (e) {
+                showToast('ไฟล์รูปมีขนาดใหญ่เกินพื้นที่จัดเก็บเบราว์เซอร์ (แนะนำไม่เกิน 2 MB) แต่ยังแสดงผลในหน้านี้ได้');
+            }
+        }
+
+        function uploadStationImage(stationId, input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/')) {
+                showToast('กรุณาเลือกไฟล์รูปภาพ (PNG, JPG, WebP)');
+                input.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                customStationImages[stationId] = e.target.result;
+                saveCustomImages();
+                renderAllStationCards();
+                showToast('อัปโหลดรูปภาพ 3D เรียบร้อยแล้ว');
+                input.value = '';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetStationImage(stationId) {
+            if (customStationImages[stationId]) {
+                delete customStationImages[stationId];
+                saveCustomImages();
+                renderAllStationCards();
+                showToast('คืนค่ารูปภาพ 3D เริ่มต้นของสถานีแล้ว');
+            }
+        }
+
+        function renderAllStationCards() {
+            const grid = document.getElementById('stationsGrid');
+            grid.innerHTML = '';
+
+            let normalCount = 0;
+            let warnCount = 0;
+            let dangerCount = 0;
+
+            stationsData.forEach((st) => {
+                const status = calculateStationStatus(st);
+                if (status === 'good') normalCount++;
+                else if (status === 'warn') warnCount++;
+                else dangerCount++;
+
+                const cardHtml = createStationCardHtml(st, status);
+                grid.insertAdjacentHTML('beforeend', cardHtml);
+            });
+
+            document.getElementById('kpiTotal').innerText = `${stationsData.length}/${stationsData.length}`;
+            document.getElementById('kpiNormal').innerText = normalCount;
+            document.getElementById('kpiWarning').innerText = warnCount;
+            document.getElementById('kpiDanger').innerText = dangerCount;
+        }
+
+        function calculateStationStatus(st) {
+            const isOutOfSpec =
+                (st.turbRaw !== null && st.turbRaw > 100) ||
+                (st.turbFiltered !== null && st.turbFiltered > 2.0) ||
+                (st.turbTreated !== null && st.turbTreated > 2.0) ||
+                (st.ph !== null && (st.ph < 6.5 || st.ph > 8.5)) ||
+                (st.chlorine !== null && (st.chlorine < 0.5 || st.chlorine > 2.0)) ||
+                (st.color !== null && st.color > 15) ||
+                (st.manganese !== null && st.manganese > 0.3) ||
+                (st.iron !== null && st.iron > 0.3) ||
+                isColiformDanger(st.coliform);
+
+            return isOutOfSpec ? 'danger' : 'good';
+        }
+
+        function isColiformDanger(val) {
+            if (!val) return false;
+            const clean = String(val).trim();
+            return clean !== 'ไม่พบ' && clean !== 'ไม่ตรวจ' && clean !== '0' && clean !== '-';
+        }
+
+        // คืนค่าคลาสสีเขียว (ผ่านเกณฑ์) หรือสีแดง (เกิน/ต่ำกว่าเกณฑ์) สำหรับแต่ละพารามิเตอร์
+        function getParamColorClass(paramKey, value) {
+            if (value === null || value === undefined || value === '') {
+                return 'text-slate-400 dark:text-slate-500';
+            }
+
+            let isNormal = true;
+            switch (paramKey) {
+                case 'turbRaw':
+                    isNormal = value <= 100;
+                    break;
+                case 'turbFiltered':
+                case 'turbTreated':
+                    isNormal = value <= 2.0;
+                    break;
+                case 'ph':
+                    isNormal = value >= 6.5 && value <= 8.5;
+                    break;
+                case 'chlorine':
+                    isNormal = value >= 0.5 && value <= 2.0;
+                    break;
+                case 'color':
+                    isNormal = value <= 15;
+                    break;
+                case 'manganese':
+                case 'iron':
+                    isNormal = value <= 0.3;
+                    break;
+                case 'coliform':
+                    isNormal = !isColiformDanger(value);
+                    break;
+            }
+
+            return isNormal
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400';
+        }
+
+        function createStationCardHtml(st, status) {
+            const settings = stationImageSettings[st.id] || { fit: 'contain', zoom: 100 };
+            const activeSrc = getActiveImageSrc(st);
+            const fallbackSvg = generateSvg3DFallback(st.name);
+            const hasCustomImg = Boolean(customStationImages[st.id]);
+
+            const statusConfig = {
+                good: {
+                    badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+                    dotClass: 'bg-emerald-500',
+                    borderClass: 'border-slate-200 dark:border-slate-800 hover:border-cyan-500/50',
+                    label: 'ปกติ (ผ่านเกณฑ์)'
+                },
+                warn: {
+                    badgeClass: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
+                    dotClass: 'bg-amber-500',
+                    borderClass: 'border-amber-500/50 hover:border-amber-400',
+                    label: 'เฝ้าระวัง'
+                },
+                danger: {
+                    badgeClass: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30',
+                    dotClass: 'bg-rose-500 animate-ping',
+                    borderClass: 'border-rose-500/60 hover:border-rose-400',
+                    label: 'เกินเกณฑ์มาตรฐาน'
+                }
+            }[status];
+
+            // จัดรูปแบบตัวเลขทุกค่าให้มีขนาดตัวอักษรเท่ากันทั้งหมด (text-base font-bold font-num)
+            const fmtValue = (paramKey, val, fixed = 2) => {
+                const colorClass = getParamColorClass(paramKey, val);
+                if (val === null || val === undefined || val === '') {
+                    return `<div class="font-num font-bold text-base ${colorClass} mt-0.5">-</div>`;
+                }
+                const displayVal = typeof val === 'number' ? val.toFixed(fixed) : val;
+                return `<div class="font-num font-bold text-base ${colorClass} mt-0.5 truncate" title="${displayVal}">${displayVal}</div>`;
+            };
+
+            return `
+            <article class="bg-white dark:bg-slate-900/90 border ${statusConfig.borderClass} rounded-2xl overflow-hidden shadow-lg transition-all duration-300 flex flex-col justify-between">
+                <!-- Card Header -->
+                <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900">
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-sm lg:text-base flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full ${statusConfig.dotClass}"></span>
+                            ${st.name}
+                        </h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                            <i class="fa-regular fa-clock mr-1"></i>${st.reportDate || '-'} | ${st.reportTime || '-'}
+                        </p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-medium border ${statusConfig.badgeClass} whitespace-nowrap">
+                        ${statusConfig.label}
+                    </span>
+                </div>
+
+                <!-- 3D Model Viewport -->
+                <div class="relative bg-slate-950 overflow-hidden group station-viewport" style="height: ${currentGlobalHeight}px;">
+                    <img 
+                        id="img-${st.id}"
+                        src="${activeSrc}" 
+                        onerror="this.onerror=null; this.src='${fallbackSvg}';"
+                        alt="${st.name}"
+                        style="object-fit: ${settings.fit}; transform: scale(${settings.zoom / 100});"
+                        class="w-full h-full transition-transform duration-200 cursor-zoom-in"
+                        onclick="openImageModal('${st.id}')"
+                    >
+
+                    <!-- Quick Upload Badge (Top-Right) -->
+                    <label class="absolute top-2 right-2 flex items-center gap-1 bg-slate-900/85 hover:bg-cyan-600 text-slate-200 hover:text-white border border-slate-700/80 hover:border-cyan-400 px-2.5 py-1 rounded-lg text-[11px] cursor-pointer transition shadow">
+                        <i class="fa-solid fa-image"></i>
+                        <span>อัปโหลด 3D</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="uploadStationImage('${st.id}', this)">
+                    </label>
+                    
+                    <!-- Floating Image Controls (Bottom-Right on Hover) -->
+                    <div class="absolute bottom-2 right-2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-1 bg-slate-900/90 backdrop-blur border border-slate-700/80 rounded-lg p-1 text-[11px]">
+                        <button onclick="adjustStationZoom('${st.id}', -15)" class="p-1.5 hover:text-cyan-400 text-slate-300" title="ซูมออก">
+                            <i class="fa-solid fa-magnifying-glass-minus"></i>
+                        </button>
+                        <button onclick="adjustStationZoom('${st.id}', 15)" class="p-1.5 hover:text-cyan-400 text-slate-300" title="ซูมเข้า">
+                            <i class="fa-solid fa-magnifying-glass-plus"></i>
+                        </button>
+                        <button onclick="toggleStationFit('${st.id}')" class="px-1.5 py-1 hover:text-cyan-400 text-slate-300 font-mono" title="สลับ Contain/Cover">
+                            ${settings.fit === 'contain' ? 'FIT' : 'FILL'}
+                        </button>
+                        ${hasCustomImg ? `
+                        <button onclick="resetStationImage('${st.id}')" class="p-1.5 hover:text-amber-400 text-amber-300" title="คืนค่ารูปเริ่มต้น">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>` : ''}
+                        <button onclick="openImageModal('${st.id}')" class="p-1.5 hover:text-cyan-400 text-slate-300" title="ขยายเต็มจอ">
+                            <i class="fa-solid fa-expand"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Water Quality Telemetry Metrics (Uniform text-base font-bold font-num) -->
+                <div class="p-4 space-y-2.5 bg-white dark:bg-slate-900/50">
+                    <!-- Turbidity 3-Stage -->
+                    <div class="bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800/80 rounded-xl p-2.5">
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400 mb-1.5 flex items-center justify-between">
+                            <span><i class="fa-solid fa-water text-cyan-600 dark:text-cyan-400 mr-1"></i>ความขุ่น (NTU)</span>
+                            <span class="font-mono text-[10px] text-slate-400 dark:text-slate-500">ก่อน ≤100 | หลัง/จ่าย ≤2.0</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
+                            <div>
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400">ก่อนกรอง</div>
+                                ${fmtValue('turbRaw', st.turbRaw, 2)}
+                            </div>
+                            <div>
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400">หลังกรอง</div>
+                                ${fmtValue('turbFiltered', st.turbFiltered, 2)}
+                            </div>
+                            <div>
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400">น้ำจ่าย</div>
+                                ${fmtValue('turbTreated', st.turbTreated, 2)}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Chemical Parameters (pH & Chlorine) -->
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800/80 rounded-xl p-2.5 text-center">
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400">ค่า pH (6.5 - 8.5)</div>
+                            ${fmtValue('ph', st.ph, 2)}
+                        </div>
+
+                        <div class="bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800/80 rounded-xl p-2.5 text-center">
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400">คลอรีน Cl₂ (0.5 - 2.0 mg/L)</div>
+                            ${fmtValue('chlorine', st.chlorine, 2)}
+                        </div>
+                    </div>
+
+                    <!-- Secondary Lab Parameters (Color, Mn, Fe, Coliform) -->
+                    <div class="grid grid-cols-4 gap-1.5 pt-1 text-center border-t border-slate-200 dark:border-slate-800/60">
+                        <div class="bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800/60 rounded-lg py-2 px-1">
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400">สี (≤15)</div>
+                            ${fmtValue('color', st.color, 0)}
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800/60 rounded-lg py-2 px-1">
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400">Mn (≤0.3)</div>
+                            ${fmtValue('manganese', st.manganese, 3)}
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800/60 rounded-lg py-2 px-1">
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400">Fe (≤0.3)</div>
+                            ${fmtValue('iron', st.iron, 2)}
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800/60 rounded-lg py-2 px-1">
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400">Coliform</div>
+                            ${fmtValue('coliform', st.coliform)}
+                        </div>
+                    </div>
+                </div>
+            </article>`;
+        }
+
+        function applyGlobalViewportHeight() {
+            document.querySelectorAll('.station-viewport').forEach(el => {
+                el.style.height = `${currentGlobalHeight}px`;
+            });
+        }
+
+        function adjustStationZoom(stationId, delta) {
+            if (!stationImageSettings[stationId]) {
+                stationImageSettings[stationId] = { fit: 'contain', zoom: 100 };
+            }
+            const nextZoom = Math.min(250, Math.max(60, stationImageSettings[stationId].zoom + delta));
+            stationImageSettings[stationId].zoom = nextZoom;
+            saveImageSettings();
+
+            const img = document.getElementById(`img-${stationId}`);
+            if (img) img.style.transform = `scale(${nextZoom / 100})`;
+        }
+
+        function toggleStationFit(stationId) {
+            if (!stationImageSettings[stationId]) {
+                stationImageSettings[stationId] = { fit: 'contain', zoom: 100 };
+            }
+            stationImageSettings[stationId].fit = stationImageSettings[stationId].fit === 'contain' ? 'cover' : 'contain';
+            saveImageSettings();
+            renderAllStationCards();
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('themeIcon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                icon.className = 'fa-solid fa-sun text-amber-500';
+            } else {
+                html.classList.add('dark');
+                icon.className = 'fa-solid fa-moon';
+            }
+        }
+
+        function openImageModal(stationId) {
+            const st = stationsData.find(s => s.id === stationId);
+            if (!st) return;
+
+            const activeSrc = getActiveImageSrc(st);
+            const fallbackSvg = generateSvg3DFallback(st.name);
+            document.getElementById('modalStationTitle').innerText = `โมเดล 3D — ${st.name}`;
+            const modalImg = document.getElementById('modalStationImg');
+            modalImg.src = activeSrc;
+            modalImg.onerror = function () { this.onerror = null; this.src = fallbackSvg; };
+
+            document.getElementById('modalStationStats').innerHTML = `
+                <div class="text-slate-300 font-mono">อัปเดตล่าสุด: <span class="text-cyan-400">${st.reportDate} ${st.reportTime}</span></div>
+                <div class="flex flex-wrap gap-3 font-num text-slate-200">
+                    <span>ก่อนกรอง: <b class="text-white">${st.turbRaw ?? '-'}</b> NTU</span>
+                    <span>หลังกรอง: <b class="text-cyan-400">${st.turbFiltered ?? '-'}</b> NTU</span>
+                    <span>น้ำจ่าย: <b class="text-emerald-400">${st.turbTreated ?? '-'}</b> NTU</span>
+                    <span>pH: <b class="text-cyan-400">${st.ph ?? '-'}</b></span>
+                    <span>Cl₂: <b class="text-emerald-400">${st.chlorine ?? '-'}</b> mg/L</span>
+                </div>
+            `;
+            document.getElementById('imageModal').classList.remove('hidden');
+        }
+
+        function closeImageModal() {
+            document.getElementById('imageModal').classList.add('hidden');
+        }
+
+        function openApiModal() {
+            document.getElementById('apiUrlInput').value = apiUrl;
+            document.getElementById('apiModal').classList.remove('hidden');
+        }
+
+        function closeApiModal() {
+            document.getElementById('apiModal').classList.add('hidden');
+        }
+
+        function saveApiSettings() {
+            apiUrl = document.getElementById('apiUrlInput').value.trim();
+            isAutoRefresh = document.getElementById('autoRefreshCheck').checked;
+            localStorage.setItem('pwa_gas_api_url', apiUrl);
+
+            closeApiModal();
+            startAutoRefreshTimer();
+            if (apiUrl) {
+                fetchLatestFromGas();
+                showToast('บันทึกการตั้งค่า API เรียบร้อยแล้ว');
+            }
+        }
+
+        function copyGasCode() {
+            const code = document.getElementById('gasCodeSnippet').innerText;
+            const textarea = document.createElement('textarea');
+            textarea.value = code;
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                const label = document.getElementById('copyGasLabel');
+                label.innerText = 'คัดลอกแล้ว!';
+                setTimeout(() => (label.innerText = 'คัดลอกโค้ด'), 2000);
+            } catch (e) {
+                showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาคลุมดำแล้วคัดลอกด้วยตนเอง');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        async function fetchLatestFromGas() {
+            if (!apiUrl) return;
+            const badgeText = document.getElementById('liveStatusText');
+            try {
+                badgeText.innerText = 'SYNCING...';
+                const res = await fetch(apiUrl);
+                const data = await res.json();
+
+                if (Array.isArray(data)) {
+                    data.forEach(item => {
+                        const target = stationsData.find(s =>
+                            s.name === item.station ||
+                            s.aliasMatches.some(alias => String(item.station).includes(alias))
+                        );
+                        if (target) {
+                            Object.assign(target, {
+                                reportDate: item.reportDate || target.reportDate,
+                                reportTime: item.reportTime || target.reportTime,
+                                turbRaw: item.turbRaw ?? target.turbRaw,
+                                turbFiltered: item.turbFiltered ?? target.turbFiltered,
+                                turbTreated: item.turbTreated ?? target.turbTreated,
+                                ph: item.ph ?? target.ph,
+                                chlorine: item.chlorine ?? target.chlorine,
+                                color: item.color ?? target.color,
+                                manganese: item.manganese ?? target.manganese,
+                                iron: item.iron ?? target.iron,
+                                coliform: item.coliform || target.coliform
+                            });
+                        }
+                    });
+                    renderAllStationCards();
+                    badgeText.innerText = 'LIVE: SYNC OK';
+                }
+            } catch (err) {
+                console.error('GAS Fetch Error:', err);
+                badgeText.innerText = 'LIVE: OFFLINE/DEMO';
+            }
+        }
+
+        function startAutoRefreshTimer() {
+            if (refreshTimer) clearInterval(refreshTimer);
+            if (!isAutoRefresh || !apiUrl) return;
+            const sec = parseInt(document.getElementById('refreshIntervalSelect').value || '10', 10);
+            refreshTimer = setInterval(fetchLatestFromGas, sec * 1000);
+        }
+
+        function toggleSimulatorPanel() {
+            const body = document.getElementById('simBody');
+            const icon = document.getElementById('simToggleIcon');
+            body.classList.toggle('hidden');
+            icon.classList.toggle('rotate-180');
+        }
+
+        function loadPresetText() {
+            const id = document.getElementById('presetSelect').value;
+            if (id === 'test_alert') {
+                document.getElementById('simTextarea').value =
+                    'คุณภาพน้ำ วันที่ 24/11/2569\nเวลา 11:30 น. ลำชี\nน้ำก่อนกรอง ความขุ่น 115.0 NTU\nน้ำหลังกรอง 2.45 NTU\nน้ำจ่าย ความขุ่น 2.85 NTU\npH 8.75 คลอรีน 0.35\nสีปรากฏ 18 แมงกานีส 0.420\nเหล็ก 0.38 โคลิฟอร์ม พบ';
+                return;
+            }
+            const st = stationsData.find(s => s.id === id);
+            if (st) {
+                document.getElementById('simTextarea').value = st.rawText;
+            }
+        }
+
+        function simulateLineMessage() {
+            const rawInput = document.getElementById('simTextarea').value
+                .replace(/[\u200B-\u200D\uFEFF]/g, '')
+                .trim();
+
+            if (!rawInput) return;
+
+            const matchedStation = stationsData.find(st =>
+                st.aliasMatches.some(alias => rawInput.includes(alias))
+            );
+
+            const feedback = document.getElementById('simFeedback');
+            feedback.classList.remove('hidden');
+
+            if (!matchedStation) {
+                feedback.className = 'p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-200 text-xs font-mono';
+                feedback.innerText = '❌ ไม่พบชื่อสถานีที่ตรงกับ 6 สถานีในเครือข่าย (กรุณาระบุชื่อ เช่น ห้วยเสนง, อำปึล, จอมพระ, ลำดวน, ลำชี, เทพธานี)';
+                return;
+            }
+
+            const extractNum = (regex) => {
+                const m = rawInput.match(regex);
+                return m ? parseFloat(m[1]) : null;
+            };
+
+            const dateMatch = rawInput.match(/วันที่\s*([0-9]{1,2}\/[0-9]{1,2}\/[0-9]{2,4})/);
+            const timeMatch = rawInput.match(/เวลา\s*([0-9]{1,2}[:.][0-9]{2}\s*น\.?)/);
+
+            const turbRaw = extractNum(/(?:ก่อนกรอง|น้ำดิบ)[^\d]*([\d.]+)/i);
+            const turbFiltered = extractNum(/(?:หลังกรอง)[^\d]*([\d.]+)/i);
+            const turbTreated = extractNum(/(?:น้ำจ่าย|ขุ่นจ่าย)[^\d]*([\d.]+)/i);
+            const ph = extractNum(/pH[^\d]*([\d.]+)/i);
+            const chlorine = extractNum(/(?:คลอรีน|Cl2|Cl₂)[^\d]*([\d.]+)/i);
+            const color = extractNum(/(?:สีปรากฏ|สี)[^\d]*([\d.]+)/i);
+            const manganese = extractNum(/(?:แมงกานีส|Mn)[^\d]*([\d.]+)/i);
+            const iron = extractNum(/(?:เหล็ก|Fe)[^\d]*([\d.]+)/i);
+            const coliMatch = rawInput.match(/(?:โคลิฟอร์ม|Coliform)\s*([^\s\n]+)/i);
+
+            if (dateMatch) matchedStation.reportDate = dateMatch[1];
+            if (timeMatch) matchedStation.reportTime = timeMatch[1];
+            if (turbRaw !== null) matchedStation.turbRaw = turbRaw;
+            if (turbFiltered !== null) matchedStation.turbFiltered = turbFiltered;
+            if (turbTreated !== null) matchedStation.turbTreated = turbTreated;
+            if (ph !== null) matchedStation.ph = ph;
+            if (chlorine !== null) matchedStation.chlorine = chlorine;
+            if (color !== null) matchedStation.color = color;
+            if (manganese !== null) matchedStation.manganese = manganese;
+            if (iron !== null) matchedStation.iron = iron;
+            if (coliMatch) matchedStation.coliform = coliMatch[1];
+
+            renderAllStationCards();
+
+            feedback.className = 'p-3 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-200 text-xs font-mono';
+            feedback.innerText = `✅ อัปเดตข้อมูลสถานี "${matchedStation.name}" เรียบร้อยแล้ว (น้ำจ่าย: ${matchedStation.turbTreated} NTU | pH: ${matchedStation.ph} | Cl₂: ${matchedStation.chlorine} mg/L)`;
+        }
+
+        function resetAllDemoData() {
+            stationsData = JSON.parse(JSON.stringify(INITIAL_STATIONS_DATA));
+            customStationImages = {};
+            localStorage.removeItem(CUSTOM_IMAGES_KEY);
+            renderAllStationCards();
+            loadPresetText();
+            const feedback = document.getElementById('simFeedback');
+            feedback.classList.remove('hidden');
+            feedback.className = 'p-3 rounded-xl bg-cyan-950/80 border border-cyan-500/40 text-cyan-200 text-xs font-mono';
+            feedback.innerText = '🔄 รีเซ็ตข้อมูลและรูปภาพ 3D เริ่มต้นของทั้ง 6 สถานีเรียบร้อยแล้ว';
+        }
+    </script>
+</body>
+</html>
